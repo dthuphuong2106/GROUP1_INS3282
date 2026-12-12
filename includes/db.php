@@ -18,9 +18,24 @@ function get_db(): PDO {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
     ];
+    if (getenv('RENDER') && (!getenv('DB_HOST') || !getenv('DB_USER') || DB_PASS === '')) {
+        error_log('Missing Render database credentials');
+        http_response_code(503);
+        die(render_db_error());
+    }
+    if (DB_SSL_CA !== '') {
+        if (!is_readable(DB_SSL_CA)) {
+            error_log('Database CA bundle unavailable');
+            http_response_code(503);
+            die(render_db_error());
+        }
+        $options[PDO::MYSQL_ATTR_SSL_CA] = DB_SSL_CA;
+        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+    }
     try {
         $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
     } catch (PDOException $e) {
+        error_log('Database connection failed, SQLSTATE ' . $e->getCode());
         if (DEV_MODE) {
             error_log('DB connection failed: ' . $e->getMessage());
         }
@@ -52,7 +67,7 @@ p strong{color:#0b1a2b;font-weight:600}
 </head><body><div class="box">
 <div class="brand">V</div>
 <h1>Database Unavailable</h1>
-<p>The application cannot connect to the database. Please ensure MySQL is running in XAMPP and the database <strong>vinamilk_clm</strong> has been created.</p>
+<p>The application cannot connect to the database. Please try again later.</p>
 <p class="tip">The connection will be retried automatically on your next request.</p>
 </div></body></html>';
 }
