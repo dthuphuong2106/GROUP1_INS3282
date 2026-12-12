@@ -54,7 +54,7 @@ define('BASE_PATH',   dirname(__DIR__));
 //   2. The scheme/host/folder of the request that is being served.
 //   3. A safe default for CLI scripts, which have no HTTP request.
 (function () {
-    $override = getenv('APP_BASE_URL');
+    $override = getenv('APP_BASE_URL') ?: getenv('RENDER_EXTERNAL_URL');
     if (is_string($override) && trim($override) !== '') {
         define('BASE_URL', rtrim(trim($override), '/'));
         return;
@@ -91,11 +91,16 @@ define('BASE_PATH',   dirname(__DIR__));
 // ---------------------------------------------------------------
 // Database
 // ---------------------------------------------------------------
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', '3306');
-define('DB_NAME', 'vinamilk_clm');
-define('DB_USER', 'root');
-define('DB_PASS', '');          // Change for non-default XAMPP setups
+// Use the local XAMPP defaults only outside Render.
+define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
+define('DB_PORT', getenv('DB_PORT') ?: (getenv('RENDER') ? '4000' : '3306'));
+define('DB_NAME', getenv('DB_NAME') ?: 'vinamilk_clm');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : (string)getenv('DB_PASS'));
+define('DB_SSL_CA', getenv('DB_SSL_CA') ?: (
+    getenv('RENDER') || str_ends_with(strtolower(DB_HOST), '.tidbcloud.com')
+        ? '/etc/ssl/certs/ca-certificates.crt' : ''
+));
 define('DB_CHARSET', 'utf8mb4');
 
 // ---------------------------------------------------------------
