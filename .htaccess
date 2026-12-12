@@ -1,0 +1,37 @@
+Options -Indexes
+Options -ExecCGI
+
+# Block direct access to includes
+<FilesMatch "\.(sql|log|md)$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Block direct access to environment / VCS files (e.g. .env holds the AI key)
+<FilesMatch "^\.(env|git|htaccess|htpasswd)">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Block internal tooling folders and maintenance scripts from the web.
+# The files stay on disk (CLI use), but are not reachable via HTTP.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(tests|includes|database)/ - [F,L]
+    RewriteRule ^(setup_[A-Za-z0-9_]+\.php|test_db\.php)$ - [F,L]
+</IfModule>
+
+# Baseline security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# Custom error pages
+ErrorDocument 403 /GROUP1_INS328201/vinamilk/pages/403.php
+
+# PHP settings
+php_value session.use_strict_mode 1
+php_value session.cookie_httponly 1
