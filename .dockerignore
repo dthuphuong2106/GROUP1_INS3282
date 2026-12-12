@@ -1,0 +1,12 @@
+**/.env*
+**/.git
+**/*.log
+**/*.sql
+**/*.orig
+**/*.bak
+**/*.zip
+storage
+tests
+database
+setup_*.php
+test_db.php
