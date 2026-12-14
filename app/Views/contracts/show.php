@@ -328,7 +328,11 @@ include __DIR__ . '/../../../includes/layout_head.php';
           $stepNow = 1;
       }
       $stepHalt = null;
-      if ($sig_workflow === 'Rejected') { $stepHalt = __('Rejected'); }
+      if ($stepNow === 5 && (empty($signature_verify['content_match'])
+          || empty($signature_verify['file_hash_match']) || empty($signature_verify['chain_ok']))) {
+          $stepHalt = __('Verification failed');
+          $sigSteps[4] = $stepHalt;
+      } elseif ($sig_workflow === 'Rejected') { $stepHalt = __('Rejected'); }
       elseif ($sig_workflow === 'ModificationRequested') { $stepHalt = __('Modification Requested'); }
       $stepHue = 'var(--color-accent,#2563eb)';
       $stepNote = null;

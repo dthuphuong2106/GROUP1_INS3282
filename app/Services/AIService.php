@@ -325,6 +325,23 @@ class AIService
         ];
     }
 
+    // Only the latest question determines the language. Ignore quoted material,
+    // names in the contract context, and earlier assistant messages.
+    private static function languageOf(string $text): ?string
+    {
+        $text = preg_replace('~```.*?```|`[^`]*`|"[^"]*"|“[^”]*”|https?://\S+~us', ' ', $text);
+        if (preg_match('/^\s*(?:please |can you |could you |how |what |where |when |why |which |who |show |list |summari[sz]e |explain |is |are )/iu', $text)
+            && !preg_match('/\b(?:giúp|cho tôi|của tôi|là gì|như thế nào)\b/iu', $text)) return 'en';
+        $vi = preg_match_all('/\b(?:tôi|mình|bạn|hãy|giúp|cho|của|cần|tạo|làm|thế|nào|gì|được|đang|có|không|hợp|đồng|ký|duyệt|tóm|tắt|xin|chào|vui|lòng|toi|minh|ban|hay|giup|cua|tao|lam|nao|gi|duoc|dang|co|khong|hop|dong|ky|duyet|tom|tat|chao|nhung|muon|tai|sao|trang|thai|het|han)\b/iu', $text);
+        $en = preg_match_all('/\b(?:i|you|we|my|your|a|an|is|are|was|were|what|how|when|why|where|which|who|do|does|can|could|would|should|please|this|that|for|to|of|in|with|and|hello|hi|thanks|show|list|explain|summari[sz]e|create|sign|approve|check|review|contracts?|pending|expired|summary|status|help|more|details|yes|no|next|thank|below|find|all|available|agreement|yourself|click|has|have|been|was|signed|there|will|not|access|information)\b/iu', $text);
+        $accent = preg_match('/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\x{1EA0}-\x{1EF9}]/iu', $text);
+        if ($accent && ($vi >= 2 || $en < 2 || ($vi && $vi >= $en))) return 'vi';
+        if ($vi >= 2 && $vi >= $en) return 'vi';
+        if ($accent && $vi && $en < 4) return 'vi';
+        if ($en) return 'en';
+        return $vi ? 'vi' : null;
+    }
+
     /**
      * Generate chat completion using Gemini generateContent.
      * Accepts OpenAI-style $messages ([['role'=>'system|user|assistant', 'content'=>'...']]).
@@ -399,6 +416,13 @@ class AIService
             'generationConfig' => $generationConfig,
         ];
 
+        $language = null;
+        if (isset($options['question'])) {
+            $language = self::languageOf($options['question']) ?? current_language();
+            $target = $language === 'vi' ? 'Vietnamese' : 'English';
+            $systemParts[] = "Answer this turn in $target only, including headings, disclaimers and refusals. "
+                . "Earlier turns and supplied documents do not determine the reply language. Preserve names, identifiers and literal status codes.";
+        }
         $systemText = trim(implode("\n\n", $systemParts));
         if ($systemText !== '') {
             $payload['system_instruction'] = [
@@ -409,8 +433,27 @@ class AIService
         $startTime      = microtime(true);
         $effectiveModel = $model;
         $result         = self::callGemini($payload, $model, (int)($options['timeout'] ?? 60), $effectiveModel);
-        $elapsed        = microtime(true) - $startTime;
-        $extracted      = self::extractGeminiText($result);
+        $extracted = self::extractGeminiText($result);
+        $tokens = $extracted['tokens_used'];
+        if ($language !== null) {
+            $actual = self::languageOf($extracted['text']);
+            if ($actual !== null && $actual !== $language) {
+                // Retry once with the original role and authorization context intact.
+                $payload['system_instruction']['parts'][] = ['text' => "Regenerate the answer strictly in $target."];
+                $payload['generationConfig']['temperature'] = 0.1;
+                $result = self::callGemini($payload, $model, (int)($options['timeout'] ?? 60), $effectiveModel);
+                $extracted = self::extractGeminiText($result);
+                $tokens += $extracted['tokens_used'];
+                $actual = self::languageOf($extracted['text']);
+                if ($actual !== null && $actual !== $language) {
+                    $extracted['text'] = $language === 'vi'
+                        ? 'Mình chưa thể trả lời bằng tiếng Việt. Bạn thử diễn đạt lại câu hỏi nhé.'
+                        : 'I could not generate an English answer. Please rephrase your question.';
+                }
+            }
+        }
+        $extracted['tokens_used'] = $tokens;
+        $elapsed = microtime(true) - $startTime;
 
         return [
             'response'        => $extracted['text'],
@@ -483,7 +526,7 @@ Current system timestamp: {$today}.
 Current user: {$name} (role key: `{$role}`).
 
 === 1. BILINGUAL FLEXIBILITY (MANDATORY) ===
-- Automatically detect the language of the user's latest message (Vietnamese or English).
+- Use the response language specified for this turn. Otherwise detect it from the latest user message.
 - Respond **100% in that exact language**. Do not mix languages in explanatory prose.
 - Keep technical system status codes and entity names exact when referencing them: `Draft`, `PendingReview`, `RevisionRequested`, `PendingApproval`, `Approved`, `Active`, `Signed`, `Closed`, `ContractRequest`, `ContractProposal`.
 

@@ -257,7 +257,7 @@ class ContractController
      */
     private static function handleWorkflowActions($id, $user)
     {
-        if (!verify_csrf()) {
+        if (!verify_signing_post(BASE_URL . '/pages/contract_detail.php?id=' . $id)) {
             redirect_with_flash(BASE_URL . '/pages/contract_detail.php?id=' . $id, 'danger', __('Security token mismatch.'));
         }
 

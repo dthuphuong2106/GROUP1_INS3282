@@ -31,7 +31,9 @@ $step = static function (array $states): string {
 $sentDone      = !in_array($status, ['Pending'], true);
 $confirmedDone = !empty($request['ConfirmedAt']) || in_array($status, ['Processing', 'Signed'], true);
 $failed        = in_array($status, ['Rejected', 'Failed', 'Cancelled'], true);
-$signedDone    = $status === 'Signed';
+$invalidRecord = $status === 'Signed' && ($record['VerificationStatus'] ?? null) !== DigitalSignatureSimulationService::VERIFY_OK;
+$failed = $failed || $invalidRecord;
+$signedDone = $status === 'Signed' && !$invalidRecord;
 
 include __DIR__ . '/../../../includes/layout_head.php';
 ?>
@@ -41,7 +43,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
     <a href="<?= BASE_URL ?>/pages/signing_requests.php" class="sig-back-link"><?= icon_svg('arrow-left') ?> <?= te('Back to requests') ?></a>
     <h1 style="margin-top:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
       <?= e($request['RequestCode']) ?>
-      <?= dsig_request_badge($status) ?>
+      <?= $invalidRecord ? dsig_verify_badge($record['VerificationStatus'] ?? DigitalSignatureSimulationService::VERIFY_FAILED) : dsig_request_badge($status) ?>
     </h1>
     <p><?= te('Demo signing request linked to a frozen contract version.') ?></p>
     <div class="sig-hero-legend">
@@ -310,7 +312,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
         <div class="sig-timeline-item <?= $step([$signedDone, $status === 'Processing', $failed]) ?>">
           <div class="sig-timeline-dot"></div>
           <div>
-            <div class="sig-timeline-title"><?= te('Signed (Demo)') ?></div>
+            <div class="sig-timeline-title"><?= $invalidRecord ? te('Verification failed') : te('Signed (Demo)') ?></div>
             <div class="sig-timeline-meta"><?= !empty($request['CompletedAt']) ? fmt_datetime($request['CompletedAt']) : te('Pending') ?></div>
           </div>
         </div>

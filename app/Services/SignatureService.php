@@ -301,7 +301,7 @@ class SignatureService
 
         $existing = SignatureModel::getLatestForContract($contractId);
         if ($contract['Status'] === 'Signed' || ($existing && $existing['WorkflowStatus'] === 'Signed')) {
-            return ['signed' => true, 'signature' => $existing];
+            return self::existingSigningResult($existing);
         }
 
         if (!in_array($contract['Status'], ['Approved', 'Active'], true)) {
@@ -402,7 +402,7 @@ class SignatureService
             throw new SignatureException('Signature request not found.');
         }
         if ($sig['WorkflowStatus'] === 'Signed') {
-            return ['signed' => true, 'signature' => $sig];
+            return self::existingSigningResult($sig);
         }
         if (!in_array($sig['WorkflowStatus'], self::OPEN_ROUND_STATES, true)) {
             return ['signed' => false, 'status' => $sig['WorkflowStatus'],
@@ -837,6 +837,9 @@ class SignatureService
                 throw new SignatureException('Signature request not found.');
             }
             if ($sig['WorkflowStatus'] === 'Signed') {
+                if (!self::existingSigningResult($sig)['signed']) {
+                    throw new SignatureException('Signature verification failed.');
+                }
                 $db->commit();
                 return $sig;
             }
@@ -932,11 +935,20 @@ class SignatureService
                 ['SignatureID' => $signatureId, 'Reference' => $ref, 'SignedFileHash' => $hash]
             );
 
+            $saved = SignatureModel::getById($signatureId);
+            if (!$saved || $saved['WorkflowStatus'] !== 'Signed') {
+                throw new SignatureException('Signing status could not be confirmed.');
+            }
+            $verification = self::verify($saved);
+            if (!$verification['content_match'] || !$verification['file_hash_match'] || !$verification['chain_ok']) {
+                throw new SignatureException('Signature verification failed. Signing was rolled back.');
+            }
             $db->commit();
-            return SignatureModel::getById($signatureId) ?? $sig;
+            return $saved;
         } catch (Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
+                if (isset($rel)) @unlink(BASE_PATH . '/' . $rel);
             }
             // A duplicate SignedVersionKey means another record already signed
             // this exact contract version; the UNIQUE index is the final guard.
@@ -1108,6 +1120,17 @@ class SignatureService
     // Verification
     // -------------------------------------------------------------
 
+    private static function existingSigningResult(?array $sig): array
+    {
+        if ($sig && $sig['WorkflowStatus'] === 'Signed') {
+            $checks = self::verify($sig);
+            if ($checks['content_match'] && $checks['file_hash_match'] && $checks['chain_ok']) {
+                return ['signed' => true, 'signature' => $sig];
+            }
+        }
+        return ['signed' => false, 'blocked' => true, 'reason' => 'Signature verification failed.'];
+    }
+
     /**
      * Recompute everything an auditor needs to trust a signature record.
      */
@@ -1167,7 +1190,7 @@ class SignatureService
             if ((string)($ev['PrevHash'] ?? '') !== (string)($prev ?? '')) {
                 return false;
             }
-            $expected = self::computeEventHash(
+            $fields = [
                 (int)$ev['SignatureID'],
                 (int)$ev['ContractID'],
                 (string)$ev['EventType'],
@@ -1177,8 +1200,10 @@ class SignatureService
                 $ev['Details'] !== null ? (string)$ev['Details'] : null,
                 (string)$ev['CreatedAt'],
                 $prev
-            );
-            if (!hash_equals($expected, (string)$ev['EventHash'])) {
+            ];
+            // Older records used the original JSON key order.
+            if (!hash_equals(self::computeEventHash(...$fields), (string)$ev['EventHash'])
+                && !hash_equals(self::computeEventHash(...[...$fields, true]), (string)$ev['EventHash'])) {
                 return false;
             }
             $prev = (string)$ev['EventHash'];
@@ -1203,13 +1228,23 @@ class SignatureService
         if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
             return $json;
         }
-        return json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // TiDB can reorder JSON object keys. Preserve list order.
+        return json_encode(is_array($decoded) ? self::sortEventKeys($decoded) : $decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private static function sortEventKeys(array $values): array
+    {
+        if (!array_is_list($values)) ksort($values, SORT_STRING);
+        foreach ($values as $key => $value) {
+            if (is_array($value)) $values[$key] = self::sortEventKeys($value);
+        }
+        return $values;
     }
 
     private static function computeEventHash(
         int $signatureId, int $contractId, string $eventType,
         ?int $actorAccountId, ?string $actorRole, ?string $description,
-        ?string $detailsJson, string $createdAt, ?string $prevHash
+        ?string $detailsJson, string $createdAt, ?string $prevHash, bool $legacy = false
     ): string {
         return hash('sha256', implode('|', [
             $prevHash ?? '',
@@ -1219,7 +1254,9 @@ class SignatureService
             $actorAccountId ?? '',
             $actorRole ?? '',
             $description ?? '',
-            self::canonDetails($detailsJson),
+            $legacy && $detailsJson !== null && $detailsJson !== ''
+                ? json_encode(json_decode($detailsJson, true, 512, JSON_THROW_ON_ERROR), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                : self::canonDetails($detailsJson),
             $createdAt,
         ]));
     }
@@ -1385,7 +1422,8 @@ class SignatureService
         $abs = SIGNATURE_DIR . DIRECTORY_SEPARATOR . $fileName;
         $tmp = $abs . '.tmp';
 
-        if (@file_put_contents($tmp, $bytes, LOCK_EX) === false) {
+        if ($bytes === '' || @file_put_contents($tmp, $bytes, LOCK_EX) !== strlen($bytes)) {
+            @unlink($tmp);
             throw new SignatureException('Cannot write signed document to storage.');
         }
         if (!@rename($tmp, $abs)) {

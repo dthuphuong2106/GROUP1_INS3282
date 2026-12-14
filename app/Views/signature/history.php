@@ -124,7 +124,9 @@ $exportUrl = $listBase . ($listBase !== BASE_URL . '/pages/signing_history.php?'
           <td class="td-meta"><?= fmt_datetime($r['SignedAt']) ?></td>
           <td><code class="dsig-hash dsig-hash-sm" title="<?= e($r['DocumentHash']) ?>"><?= e(dsig_short_hash($r['DocumentHash'])) ?></code></td>
           <td>
-            <?= dsig_request_badge('Signed') ?>
+            <?php if ($r['VerificationStatus'] === DigitalSignatureSimulationService::VERIFY_OK): ?>
+              <?= dsig_request_badge('Signed') ?>
+            <?php endif; ?>
             <div style="margin-top:4px;"><?= dsig_verify_badge($r['VerificationStatus']) ?></div>
           </td>
         </tr>

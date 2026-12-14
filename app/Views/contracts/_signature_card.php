@@ -84,8 +84,8 @@ if ($sig && !$isSigned) {
       <?= icon_svg('shield') ?> <?= te('Digital Signature') ?>
     </span>
     <div style="display:flex;align-items:center;gap:10px;">
-      <span class="badge <?= $isSigned ? 'badge-signed' : ($wf === 'Rejected' || $wf === 'ModificationRequested' ? 'badge-rejected' : 'badge-draft') ?>">
-        <?= e($stateLabel) ?>
+      <span class="badge <?= $isSigned && !$verifyOk ? 'badge-rejected' : ($isSigned ? 'badge-signed' : ($wf === 'Rejected' || $wf === 'ModificationRequested' ? 'badge-rejected' : 'badge-draft')) ?>">
+        <?= $isSigned && !$verifyOk ? te('Verification failed') : e($stateLabel) ?>
       </span>
       <?php if ($show_initiate_signature && empty($authorizations)): ?>
       <form method="POST" style="display:inline;">
@@ -266,7 +266,7 @@ if ($sig && !$isSigned) {
       <?php endif; ?>
 
       <!-- Signed contract block -->
-      <?php if ($isSigned): ?>
+      <?php if ($isSigned && $verifyOk): ?>
       <div class="divider"></div>
       <div style="border:1px solid var(--color-border);border-radius:var(--radius);padding:16px;background:#fafdfb;">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">

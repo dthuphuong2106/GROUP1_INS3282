@@ -136,9 +136,32 @@ function csrf_field(): string {
 
 function verify_csrf(): bool {
     $token = $_POST[CSRF_TOKEN_NAME] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-    $valid = isset($_SESSION[CSRF_TOKEN_NAME]) && hash_equals($_SESSION[CSRF_TOKEN_NAME], $token);
+    $valid = isset($_SESSION[CSRF_TOKEN_NAME]) && is_string($token) && hash_equals($_SESSION[CSRF_TOKEN_NAME], $token);
     if ($valid) {
         unset($_SESSION[CSRF_TOKEN_NAME]);
     }
     return $valid;
+}
+
+
+// A second identical submission can arrive after the first consumed its token.
+// Redirect only to a read-only GET. Never execute the action again or report
+// success on the basis of this receipt. Other invalid tokens still fail.
+function verify_signing_post(string $back): bool {
+    $action = $_POST['post_action'] ?? '';
+    if (!is_string($action) || (!str_starts_with($action, 'signature_')
+        && !in_array($action, ['initiate_signature', 'request_confirm'], true))) {
+        return verify_csrf();
+    }
+    $fingerprint = hash('sha256', serialize([$_SESSION['account_id'] ?? null, $back, $_POST, $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '']));
+    if (verify_csrf()) {
+        $_SESSION['last_signing_post'] = [$fingerprint, time()];
+        return true;
+    }
+    [$previous, $when] = $_SESSION['last_signing_post'] ?? ['', 0];
+    if (time() - $when < 90 && hash_equals($previous, $fingerprint)) {
+        header('Location: ' . $back, true, 303);
+        exit;
+    }
+    return false;
 }

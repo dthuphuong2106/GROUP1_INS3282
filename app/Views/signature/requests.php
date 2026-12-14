@@ -169,7 +169,9 @@ foreach ($certificates as $cert) {
             <span class="sig-muted">—</span>
             <?php endif; ?>
           </td>
-          <td><?= dsig_request_badge($r['Status']) ?></td>
+          <td><?= $r['Status'] === 'Signed' && $r['VerificationStatus'] !== DigitalSignatureSimulationService::VERIFY_OK
+              ? dsig_verify_badge($r['VerificationStatus'] ?? DigitalSignatureSimulationService::VERIFY_FAILED)
+              : dsig_request_badge($r['Status']) ?></td>
         </tr>
         <?php endforeach; ?>
       </tbody>

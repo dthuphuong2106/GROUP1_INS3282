@@ -56,7 +56,7 @@ class DigitalSignatureSimulationService
      *
      * @return array{hash:string,source:string,path:?string}
      */
-    public static function computeDocumentHash(int $contractId, int $versionId): array
+    public static function computeDocumentHash(int $contractId, int $versionId, ?string $source = null): array
     {
         $version = db_query(
             "SELECT v.VersionID, v.VersionNumber, v.FilePath, d.DocumentID, d.ContractID
@@ -72,15 +72,15 @@ class DigitalSignatureSimulationService
         }
 
         $abs = self::resolveStoragePath((string)$version['FilePath']);
-        if ($abs && is_file($abs) && is_readable($abs)) {
+        if ($source !== 'content' && $abs && is_file($abs) && is_readable($abs)) {
             $hash = hash_file('sha256', $abs);
             if ($hash !== false) {
                 return ['hash' => $hash, 'source' => 'file', 'path' => $abs];
             }
         }
 
-        $content = ContractContentService::getLatest($contractId);
-        if ($content && (int)($content['VersionID'] ?? 0) === $versionId
+        $content = $source === 'file' ? null : ContractContentService::getByVersion($versionId);
+        if ($content && (int)$content['ContractID'] === $contractId && (int)($content['VersionID'] ?? 0) === $versionId
             && !empty($content['data']['sections'])) {
             $canonical = (string)($content['ContentJSON'] ?? '');
             if ($canonical === '' && !empty($content['data'])) {
@@ -110,7 +110,8 @@ class DigitalSignatureSimulationService
         try {
             $current = self::computeDocumentHash(
                 (int)$request['ContractID'],
-                (int)$request['VersionID']
+                (int)$request['VersionID'],
+                $request['HashSource'] ?? null
             );
             return $current['hash'];
         } catch (Throwable) {
@@ -365,33 +366,33 @@ class DigitalSignatureSimulationService
                 'You must explicitly confirm that you reviewed the exact document version before signing.'
             );
         }
-        $request = DigitalSignatureModel::getRequest($requestId, true);
-        if (!$request) {
-            throw new DigitalSignatureException('Signing request not found.');
-        }
-        if ((int)$request['SignerAccountID'] !== (int)($user['account_id'] ?? 0)) {
-            throw new DigitalSignatureException('Only the designated signer can confirm this request.');
-        }
-        if (!in_array($request['Status'], ['Pending', 'AwaitingConfirmation'], true)) {
-            throw new DigitalSignatureException(
-                'This request is not awaiting your confirmation (status: ' . $request['Status'] . ').'
-            );
-        }
-        // The approval workflow can never be bypassed: a request only becomes
-        // signable while the contract is still Approved or Active.
-        if (!in_array($request['ContractStatus'] ?? '', ['Approved', 'Active'], true)) {
-            throw new DigitalSignatureException(
-                'The contract is not in a signable state (status: ' . ($request['ContractStatus'] ?? 'unknown') . ').'
-            );
-        }
-
         $db = get_db();
-        // The row lock is held until commit; commit before writing the PDF file
-        // would risk a record pointing at a missing artifact, so the whole
-        // simulation runs inside one transaction and the file is cleaned up
-        // if the commit fails.
         $artifactAbs = null;
         $db->beginTransaction();
+        try {
+            $request = DigitalSignatureModel::getRequest($requestId, true);
+            if (!$request) {
+                throw new DigitalSignatureException('Signing request not found.');
+            }
+            if ((int)$request['SignerAccountID'] !== (int)($user['account_id'] ?? 0)) {
+                throw new DigitalSignatureException('Only the designated signer can confirm this request.');
+            }
+            if (!in_array($request['Status'], ['Pending', 'AwaitingConfirmation'], true)) {
+                throw new DigitalSignatureException(
+                    'This request is not awaiting your confirmation (status: ' . $request['Status'] . ').'
+                );
+            }
+            // The approval workflow can never be bypassed: a request only becomes
+            // signable while the contract is still Approved or Active.
+            if (!in_array($request['ContractStatus'] ?? '', ['Approved', 'Active'], true)) {
+                throw new DigitalSignatureException(
+                    'The contract is not in a signable state (status: ' . ($request['ContractStatus'] ?? 'unknown') . ').'
+                );
+            }
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
         try {
             DigitalSignatureModel::updateRequest($requestId, [
                 'Status'        => 'Processing',
@@ -420,16 +421,19 @@ class DigitalSignatureSimulationService
             // Keep the request in Failed (committed separately) so the failure
             // is visible and a new request can be created.
             try {
-                DigitalSignatureModel::updateRequest($requestId, [
-                    'Status'           => 'Failed',
-                    'FailureReason'    => $e->getMessage(),
-                    'ActiveRequestKey' => null,
-                    'CompletedAt'      => date('Y-m-d H:i:s'),
-                ]);
-                audit('SIGNING_FAILED', 'DigitalSigningRequest', $requestId, [
-                    'requestCode' => $request['RequestCode'],
-                    'error'       => $e->getMessage(),
-                ]);
+                // A retry may have completed after rollback. Never overwrite it.
+                $failed = db_query(
+                    "UPDATE DigitalSigningRequest SET Status='Failed', FailureReason=?,
+                        ActiveRequestKey=NULL, CompletedAt=NOW()
+                     WHERE RequestID=? AND Status IN ('Pending','AwaitingConfirmation')",
+                    [$e->getMessage(), $requestId]
+                );
+                if ($failed->rowCount() === 1) {
+                    audit('SIGNING_FAILED', 'DigitalSigningRequest', $requestId, [
+                        'requestCode' => $request['RequestCode'],
+                        'error'       => $e->getMessage(),
+                    ]);
+                }
             } catch (Throwable) {
                 // Non-fatal: the controller still shows the error.
             }
@@ -496,6 +500,16 @@ class DigitalSignatureSimulationService
             'VerificationStatus' => self::VERIFY_OK,
             'VerifiedAt'      => $signedAt,
         ]);
+
+        $saved = DigitalSignatureModel::getRecord($recordId);
+        $path = $saved ? self::artifactAbsolutePath($saved) : null;
+        $actual = $path && is_file($path) ? hash_file('sha256', $path) : false;
+        if (!$saved || $actual === false || !hash_equals($artifactHash, $actual)
+            || !hash_equals($saved['ArtifactHash'], $actual)
+            || !hash_equals($request['DocumentHash'], $saved['DocumentHash'])
+            || !hash_equals($saved['DocumentHash'], self::recomputeRequestHash($request) ?? '')) {
+            throw new DigitalSignatureException('Document or PDF verification failed. Signing was cancelled.');
+        }
 
         DigitalSignatureModel::updateRequest((int)$request['RequestID'], [
             'Status'           => 'Signed',
@@ -659,7 +673,9 @@ class DigitalSignatureSimulationService
             'watermark_gray' => 0.86,
         ]);
 
-        if (file_put_contents($absPath, $bytes) === false) {
+        if ($bytes === '' || file_put_contents($absPath, $bytes, LOCK_EX) !== strlen($bytes)
+            || hash_file('sha256', $absPath) !== hash('sha256', $bytes)) {
+            @unlink($absPath);
             throw new DigitalSignatureException('The demo artifact could not be written to storage.');
         }
         return [$relPath, $absPath];
@@ -679,7 +695,7 @@ class DigitalSignatureSimulationService
      *
      * @return array{status:string,documentMatches:bool,artifactMatches:bool,currentHash:?string,details:string}
      */
-    public static function verifyRecord(int $recordId, array $user): array
+    public static function verifyRecord(int $recordId, array $user, bool $onlyChanges = false): array
     {
         $record = DigitalSignatureModel::getRecord($recordId);
         if (!$record) {
@@ -692,6 +708,7 @@ class DigitalSignatureSimulationService
 
         $currentHash  = self::recomputeRequestHash($request);
         $docMatches   = $currentHash !== null
+            && hash_equals((string)$request['DocumentHash'], (string)$record['DocumentHash'])
             && hash_equals((string)$record['DocumentHash'], (string)$currentHash);
 
         $artifactAbs  = self::artifactAbsolutePath($record);
@@ -716,14 +733,18 @@ class DigitalSignatureSimulationService
             $details = 'The document and demo artifact hashes match the stored values. (Demo verification only.)';
         }
 
-        DigitalSignatureModel::updateRecordVerification($recordId, $status);
-        audit('SIGNING_VERIFIED', 'DigitalSigningRequest', (int)$request['RequestID'], [
-            'recordId'    => $recordId,
-            'status'      => $status,
-            'documentHashStored'   => $record['DocumentHash'],
-            'documentHashComputed' => $currentHash,
-            'artifactMatches'      => $artMatches,
-        ]);
+        if (!$onlyChanges || $status !== $record['VerificationStatus']) {
+            DigitalSignatureModel::updateRecordVerification($recordId, $status);
+            $record['VerificationStatus'] = $status;
+            audit('SIGNING_VERIFIED', 'DigitalSigningRequest', (int)$request['RequestID'], [
+                'recordId'    => $recordId,
+                'status'      => $status,
+                'documentHashStored'   => $record['DocumentHash'],
+                'documentHashComputed' => $currentHash,
+                'artifactMatches'      => $artMatches,
+            ]);
+            $record = DigitalSignatureModel::getRecord($recordId) ?? $record;
+        }
 
         return [
             'status'           => $status,

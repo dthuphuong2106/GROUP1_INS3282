@@ -344,6 +344,7 @@ class AIChatController
 
             $aiResponse = AIService::chatCompletion($aiMessages, [
                 'system_prompt' => $systemPrompt,
+                'question' => $message,
             ]);
 
             $assistantMsgId = AIChatModel::addMessage(

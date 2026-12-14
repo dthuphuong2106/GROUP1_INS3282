@@ -349,8 +349,9 @@ class DigitalSignatureController
         $record       = DigitalSignatureModel::getRecordByRequest($requestId);
         $verification = null;
         if ($record) {
-            // Verification is read-only here; the full verify page persists a
-            // fresh result. We show the last stored result on the detail page.
+            // Recheck this version on display, even if the last saved check passed.
+            $check = DigitalSignatureSimulationService::verifyRecord((int)$record['RecordID'], $user, true);
+            $record = $check['record'];
             $verification = [
                 'status' => $record['VerificationStatus'],
                 'verifiedAt' => $record['VerifiedAt'],
@@ -444,13 +445,10 @@ class DigitalSignatureController
                     if (!$record) {
                         throw new DigitalSignatureException('No signed record exists for this request.');
                     }
-                    DigitalSignatureSimulationService::verifyRecord((int)$record['RecordID'], $user);
-                    redirect_with_flash(
-                        BASE_URL . '/pages/signature_verify.php?record=' . (int)$record['RecordID'],
-                        'success',
-                        __('Verification completed.')
-                    );
-                    break;
+                    // The authorized verification page performs the check exactly once.
+                    header('Location: ' . BASE_URL . '/pages/signature_verify.php?record=' . (int)$record['RecordID'], true, 303);
+                    exit;
+
 
                 default:
                     redirect_with_flash($back, 'danger', __('Unknown signing action.'));
@@ -643,7 +641,7 @@ class DigitalSignatureController
 
     private static function verifyOrRedirect(string $back): void
     {
-        if (!verify_csrf()) {
+        if (!verify_signing_post($back)) {
             redirect_with_flash($back, 'danger', __('Security token mismatch. Please try again.'));
         }
     }
