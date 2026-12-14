@@ -295,9 +295,10 @@ include __DIR__ . '/../../../includes/layout_head.php';
 
           <?php if ($cDraft && $can_edit_content): ?>
           <div class="divider"></div>
-          <form method="POST">
+          <form method="POST" enctype="multipart/form-data">
             <?= csrf_field() ?>
             <input type="hidden" name="post_action" value="content_finalize">
+            <?php require __DIR__ . '/../staff_files.php'; ?>
             <button type="submit" class="btn btn-primary btn-sm"
                     data-confirm="<?= te('Create the official contract from the current content? It becomes the current version and automatic signing starts as soon as both parties have authorized this exact content.') ?>">
               <?= icon_svg('shield') ?> <?= te('Create Official Contract') ?>

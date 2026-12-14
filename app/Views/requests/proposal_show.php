@@ -239,6 +239,13 @@ include __DIR__ . '/../../../includes/layout_head.php';
           <div class="detail-label"><?= te('Summary / Scope of Work') ?></div>
           <p style="font-size:14.5px;margin-top:6px;line-height:1.7;white-space:pre-wrap;"><?= e($p['Summary'] ?: te('No summary provided.')) ?></p>
         </div>
+        <?php if (empty($p['ContractID'])):
+            foreach (StaffAttachment::listing((int)$p['ProposalID'], (int)$p['RequestVersion']) as $file): ?>
+          <a class="btn btn-secondary btn-sm" style="margin-top:8px;white-space:normal;overflow-wrap:anywhere"
+             href="?id=<?= (int)$p['ProposalID'] ?>&amp;attachment=<?= (int)$file['AttachmentID'] ?>">
+            <?= icon_svg('download') ?> <?= e($file['OriginalName']) ?>
+          </a>
+        <?php endforeach; endif; ?>
       </div>
     </div>
 

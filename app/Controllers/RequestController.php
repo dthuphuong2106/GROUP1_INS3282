@@ -256,8 +256,8 @@ class RequestController
         ];
 
         try {
-            $result = ContractProposalWorkflowService::resubmit($prop_id, $user, $data, $version);
-        } catch (ContractProposalWorkflowException $e) {
+            $result = ContractProposalWorkflowService::resubmit($prop_id, $user, $data, $version, StaffAttachment::prepare($user));
+        } catch (AttachmentError|ContractProposalWorkflowException $e) {
             redirect_with_flash(BASE_URL . '/pages/requests.php?tab=proposals&edit=' . $prop_id,
                 'danger', $e->getMessage());
         } catch (Throwable $e) {
@@ -290,8 +290,8 @@ class RequestController
         }
 
         try {
-            $result = ContractProposalWorkflowService::createOfficialContract($prop_id, $user);
-        } catch (ContractProposalWorkflowException $e) {
+            $result = ContractProposalWorkflowService::createOfficialContract($prop_id, $user, StaffAttachment::prepare($user));
+        } catch (AttachmentError|ContractProposalWorkflowException $e) {
             redirect_with_flash(BASE_URL . '/pages/requests.php?tab=proposals', 'danger', $e->getMessage());
         } catch (Throwable $e) {
             error_log('official contract creation error: ' . $e->getMessage());
@@ -329,7 +329,8 @@ class RequestController
 
         try {
             ContractProposalWorkflowService::validateRequestData($old);
-        } catch (ContractProposalWorkflowException $e) {
+            $files = StaffAttachment::prepare($user);
+        } catch (AttachmentError|ContractProposalWorkflowException $e) {
             $errors[] = $e->getMessage();
         }
 
@@ -353,6 +354,7 @@ class RequestController
                     ]
                 );
                 $prop_id = (int)$db->lastInsertId();
+                StaffAttachment::save($files, $prop_id, 1);
                 $db->commit();
 
                 ContractProposalWorkflowService::onSubmitted(
@@ -459,6 +461,13 @@ class RequestController
                 }
 
                 if (empty($errors)) {
+                    try {
+                        $files = StaffAttachment::prepare($user);
+                    } catch (AttachmentError $e) {
+                        $errors[] = $e->getMessage();
+                    }
+                }
+                if (empty($errors)) {
                     $status     = $is_draft ? 'Draft' : 'PendingReview';
                     $start_date = $old['StartDate'] ?: null;
                     $end_date   = $old['EndDate']   ?: null;
@@ -489,6 +498,7 @@ class RequestController
                                 $old['AutoRenewalAlert'], $status,
                             ]);
                             $contract_id = (int)$db->lastInsertId();
+                            StaffAttachment::save($files, null, null, $contract_id);
                             record_status_change($contract_id, $user['account_id'], null, $status,
                                 $is_draft ? 'Contract created as Draft' : 'Contract submitted for legal review');
 
@@ -831,6 +841,14 @@ class RequestController
         if (!$isAdmin && !$isProposer && !$isPartner) {
             redirect_with_flash(BASE_URL . '/pages/requests.php?tab=proposals', 'danger',
                 __('Access denied.'));
+        }
+
+        if (isset($_GET['attachment'])) {
+            if (!empty($proposal['ContractID']) || !db_table_exists('StaffAttachment')) {
+                http_response_code(404);
+                exit;
+            }
+            StaffAttachment::download((int)$_GET['attachment'], null, $id, (int)$proposal['RequestVersion']);
         }
 
         $list_url = $isPartner

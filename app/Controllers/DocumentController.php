@@ -41,6 +41,11 @@ class DocumentController
             }
         }
 
+        if (str_starts_with((string)$doc['FilePath'], 'attachment:')) {
+            require_once __DIR__ . '/../Services/StaffAttachment.php';
+            StaffAttachment::download((int)substr($doc['FilePath'], 11), $doc_id);
+        }
+
         // Resolve physical path
         if (!$doc['FilePath']) {
             http_response_code(404);

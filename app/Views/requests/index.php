@@ -76,7 +76,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
     <?= e($edit_proposal['RevisionNote']) ?></span>
   </div>
   <?php endif; ?>
-  <form method="POST" action="<?= BASE_URL ?>/pages/requests.php?tab=proposals" novalidate>
+  <form method="POST" enctype="multipart/form-data" action="<?= BASE_URL ?>/pages/requests.php?tab=proposals" novalidate>
     <?= csrf_field() ?>
     <input type="hidden" name="post_action" value="<?= $edit_proposal ? 'resubmit_proposal' : 'create_proposal' ?>">
     <?php if ($edit_proposal): ?>
@@ -177,6 +177,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
                    value="<?= e($old['EstimatedValue'] ?? '') ?>">
           </div>
           <?php if (isset($errors['EstimatedValue'])): ?><span class="form-error visible"><?= e($errors['EstimatedValue']) ?></span><?php endif; ?>
+        <?php $proposalFiles = true; require __DIR__ . '/../staff_files.php'; unset($proposalFiles); ?>
         </div>
 
       </div>
@@ -313,10 +314,11 @@ include __DIR__ . '/../../../includes/layout_head.php';
               <?php endif; ?>
 
               <?php if ($p_status === 'FullyApproved' && !$p['ContractID'] && ($is_proposer || $user['role'] === 'admin')): ?>
-              <form method="POST" style="display:inline;">
+              <form method="POST" enctype="multipart/form-data" style="display:inline;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="post_action" value="create_official_contract">
                 <input type="hidden" name="proposal_id" value="<?= (int)$p['ProposalID'] ?>">
+                <?php require __DIR__ . '/../staff_files.php'; ?>
                 <button type="submit" class="btn btn-primary btn-sm">
                   <?= te('Create Official Contract') ?>
                 </button>

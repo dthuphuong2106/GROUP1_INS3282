@@ -42,7 +42,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
 </div>
 
 <div class="card">
-<form id="contractRequestForm" method="POST"
+<form id="contractRequestForm" method="POST" enctype="multipart/form-data"
       action="<?= BASE_URL ?>/pages/create_request.php" novalidate>
   <?= csrf_field() ?>
   <input type="hidden" name="action_type" id="action_type" value="submit">
@@ -191,6 +191,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
           <?php if (isset($errors['Summary'])): ?><span class="form-error visible"><?= e($errors['Summary']) ?></span><?php endif; ?>
         </div>
 
+        <?php require __DIR__ . '/../staff_files.php'; ?>
         <div class="form-group span-2">
           <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:500;">
             <input type="checkbox" name="AutoRenewalAlert" value="1"

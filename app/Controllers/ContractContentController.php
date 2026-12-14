@@ -77,7 +77,7 @@ class ContractContentController
                     break;
 
                 case 'content_finalize':
-                    $r = ContractContentService::finalize($contractId, $user);
+                    $r = ContractContentService::finalize($contractId, $user, StaffAttachment::prepare($user));
                     $msg = __('Contract version v:version finalized as the official contract.', ['version' => $r['VersionNumber']]);
 
                     // Automatic signing: validates both parties' authorizations
@@ -104,7 +104,7 @@ class ContractContentController
                 default:
                     redirect_with_flash($back, 'danger', __('Unknown content action.'));
             }
-        } catch (ContractContentException $e) {
+        } catch (AttachmentError|ContractContentException $e) {
             redirect_with_flash($back, 'danger', $e->getMessage());
         } catch (Throwable $e) {
             error_log('Contract content action error (' . $action . '): ' . $e->getMessage());

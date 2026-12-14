@@ -83,7 +83,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
     </div>
     <?php endif; ?>
 
-    <form method="POST" action="<?= BASE_URL ?>/pages/contract_detail.php?id=<?= (int)$contract['ContractID'] ?>">
+    <form method="POST" enctype="multipart/form-data" action="<?= BASE_URL ?>/pages/contract_detail.php?id=<?= (int)$contract['ContractID'] ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="post_action" value="content_finalize">
       <div class="card">
@@ -92,6 +92,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
           <p style="font-size:14.5px;color:var(--color-text-secondary);margin:0 0 12px;">
             <?= __('Finalizing renders the content above into the official contract PDF and stores it as the current <strong>Main Contract</strong> version. Only a finalized version can be sent for signature.') ?>
           </p>
+          <?php require __DIR__ . '/../staff_files.php'; ?>
           <button type="submit" class="btn btn-primary"
                   data-confirm="<?= te('Finalize the current content as a new contract version? This becomes the document sent for signature.') ?>">
             <?= icon_svg('shield') ?> <?= te('Finalize New Version') ?>

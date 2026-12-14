@@ -374,7 +374,7 @@ class ContractProposalWorkflowService
      * Staff corrects and resubmits a request returned for revision.
      * Both decisions reset to Pending and RequestVersion is incremented.
      */
-    public static function resubmit(int $proposalId, array $user, array $data, int $expectedVersion): array
+    public static function resubmit(int $proposalId, array $user, array $data, int $expectedVersion, array $files = []): array
     {
         if (($user['role'] ?? '') !== 'staff') {
             throw new ContractProposalWorkflowException('Only the requesting staff member can resubmit this request.');
@@ -450,6 +450,7 @@ class ContractProposalWorkflowService
                     ['version' => $newVersion, 'previous' => $expectedVersion]);
             }
 
+            StaffAttachment::save($files, $proposalId, $newVersion);
             $db->commit();
             return ['version' => $newVersion, 'status' => 'PendingReview'];
         } catch (Throwable $e) {
@@ -577,7 +578,7 @@ class ContractProposalWorkflowService
      * @return array{signed:bool, contract_id:int, contract_code:string,
      *               created:bool, signature:array}
      */
-    public static function createOfficialContract(int $proposalId, array $user): array
+    public static function createOfficialContract(int $proposalId, array $user, array $files = []): array
     {
         $db = get_db();
         $created     = false;
@@ -690,6 +691,8 @@ class ContractProposalWorkflowService
                         ]);
                     }
 
+                    StaffAttachment::carry($proposalId, (int)$p['RequestVersion'], $contractId);
+                    StaffAttachment::save($files, null, null, $contractId);
                     $created = true;
                     $db->commit();
                 }

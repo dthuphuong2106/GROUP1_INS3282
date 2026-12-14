@@ -18,6 +18,7 @@
  * contract rather than on a separate record.
  */
 
+require_once __DIR__ . '/StaffAttachment.php';
 require_once __DIR__ . '/ContractTemplateService.php';
 require_once __DIR__ . '/UnicodePdf.php';
 require_once dirname(__DIR__) . '/Models/ContractModel.php';
@@ -221,7 +222,7 @@ class ContractContentService
      * Render the draft content to a PDF and store it as the current
      * MainContract document version. Returns the created version id.
      */
-    public static function finalize(int $contractId, array $user): array
+    public static function finalize(int $contractId, array $user, array $files = []): array
     {
         self::assertTable();
         $contract = ContractModel::getById($contractId);
@@ -330,6 +331,7 @@ class ContractContentService
                 [$versionId, $contentJson, $contentHash, (int)$draft['ContentID']]
             );
 
+            StaffAttachment::save($files, null, null, $contractId);
             $db->commit();
         } catch (Throwable $e) {
             if ($db->inTransaction()) {
