@@ -8,6 +8,8 @@ require_once __DIR__ . '/../Models/AIChatModel.php';
 require_once __DIR__ . '/../Models/SignatureModel.php';
 require_once __DIR__ . '/../Services/AIService.php';
 
+require_once __DIR__ . '/../Services/ProjectChat.php';
+
 class AIChatController
 {
     /**
@@ -143,7 +145,7 @@ class AIChatController
             // Load documents summary (respect IsVisibleToPartner for external users)
             $docs = [];
             try {
-                $docSql = "SELECT d.DocumentName, d.DocumentType, d.IsVisibleToPartner,
+                $docSql = "SELECT d.DocumentID, d.DocumentName, d.DocumentType, d.IsVisibleToPartner, cv.FilePath, cv.FileHash,
                                   cv.VersionNumber, cv.UploadedAt
                            FROM Document d
                            LEFT JOIN ContractVersion cv ON cv.DocumentID = d.DocumentID AND cv.IsCurrent = 1
@@ -321,31 +323,7 @@ class AIChatController
             // Load live contract context if contract_id was sent
             $ctxResult = self::loadContractContext($contractId, $user, $externalCpId);
 
-            $systemPrompt = AIService::getRoleBasedSystemPrompt(
-                $user['role'],
-                [
-                    'name'                            => $user['name'],
-                    'dept'                            => $user['dept'],
-                    'company'                         => $partnerInfo['CompanyName'] ?? '',
-                    'unauthorized_contract_requested' => $ctxResult['unauthorized'],
-                ],
-                $ctxResult['context']
-            );
-
-            // Build message history for Gemini (limit to recent 20 turns for token efficiency)
-            $historyMessages = array_slice($conversation['messages'] ?? [], -20);
-            $aiMessages      = [];
-
-            foreach ($historyMessages as $msg) {
-                $role = ($msg['SenderType'] === 'user') ? 'user' : 'assistant';
-                $aiMessages[] = ['role' => $role, 'content' => $msg['Content']];
-            }
-            $aiMessages[] = ['role' => 'user', 'content' => $message];
-
-            $aiResponse = AIService::chatCompletion($aiMessages, [
-                'system_prompt' => $systemPrompt,
-                'question' => $message,
-            ]);
+            $aiResponse = ProjectChat::answer($message, $user, $ctxResult, $externalCpId);
 
             $assistantMsgId = AIChatModel::addMessage(
                 $conversationId,
@@ -513,21 +491,6 @@ class AIChatController
      */
     private static function getWelcomeMessage(array $user): string
     {
-        $greeting = __('Hello :name! ', ['name' => $user['name'] ?: __('there')]);
-
-        switch ($user['role']) {
-            case 'admin':
-                return $greeting . __("I'm your Vinamilk CLM AI Assistant (Gemini). I can help with contract approvals, workflow guidance, expiration & risk insights, or legal reference questions in Vietnamese or English. How can I assist you today?");
-
-            case 'staff':
-                $dept = $user['dept'] ? __(' from the :dept department', ['dept' => $user['dept']]) : "";
-                return $greeting . __("I'm your Vinamilk CLM AI Assistant:dept. I can help you create ContractRequests/proposals, understand contract statuses, check documents, or answer legal reference questions in Vietnamese or English. What would you like help with?", ['dept' => $dept]);
-
-            case 'external':
-                return $greeting . __("I'm your AI Assistant for the Vinamilk Partner Portal. I can help explain your company's contracts, guide you on reviewing proposals or responding to document requests, and answer questions in Vietnamese or English. How can I help you today?");
-
-            default:
-                return $greeting . __("I'm your AI Assistant for the Vinamilk Contract Management System. How can I help you today?");
-        }
+        return ProjectChat::welcome(current_language() === 'vi');
     }
 }

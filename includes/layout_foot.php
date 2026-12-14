@@ -96,6 +96,6 @@ window.VNM_I18N = {
 </div><!-- /.ai-chat-panel -->
 
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/ai_chat.js?v=3"></script>
+<script src="<?= BASE_URL ?>/assets/js/ai_chat.js?v=4"></script>
 </body>
 </html>

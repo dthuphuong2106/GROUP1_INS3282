@@ -216,11 +216,11 @@
     admin: (window.VNM_I18N && window.VNM_I18N.lang === 'vi') ? [
       'Giải thích quy trình phê duyệt hợp đồng và các trạng thái.',
       'Quy trình phê duyệt hợp đồng và chuyển sang Active như thế nào?',
-      'Những điều khoản pháp lý quan trọng nào cần kiểm tra trước khi phê duyệt hợp đồng?',
+      'Hợp đồng nào sắp hết hạn trong 30 ngày tới?',
     ] : [
       'Explain the contract approval workflow and statuses.',
       'How does a contract move to Active status?',
-      'What are key legal clauses to verify before approving a contract?',
+      'Which contracts expire in the next 30 days?',
     ],
     staff: (window.VNM_I18N && window.VNM_I18N.lang === 'vi') ? [
       'Làm thế nào để tạo một yêu cầu hợp đồng / đề xuất mới?',
@@ -246,11 +246,11 @@
     if (suggestionsHidden || !suggestionsEl) return;
     const baseList = SUGGESTIONS_BY_ROLE[USER_ROLE] || SUGGESTIONS_BY_ROLE.staff;
     const list = CONTRACT_ID > 0
-      ? ['Tóm tắt trạng thái và yêu cầu hiện tại của hợp đồng này?', ...baseList.slice(0, 3)]
+      ? [window.VNM_I18N?.lang === 'vi' ? 'Tóm tắt trạng thái và yêu cầu hiện tại của hợp đồng này?' : 'Show this contract’s status and current requests.', ...baseList.slice(0, 3)]
       : baseList;
 
     suggestionsEl.innerHTML =
-      '<div class="ai-suggestion-label">Suggested questions (EN / VI)</div>' +
+      `<div class="ai-suggestion-label">${window.VNM_I18N?.lang === 'vi' ? 'Câu hỏi gợi ý' : 'Suggested questions'}</div>` +
       list.map(q =>
         `<button class="ai-suggestion-btn" data-q="${escHtml(q)}">${escHtml(q)}</button>`
       ).join('');
