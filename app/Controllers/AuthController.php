@@ -9,6 +9,12 @@ class AuthController
 {
     private AuthModel $model;
 
+    private const DEMO_ACCOUNTS = [
+        'admin' => ['khoavd@vinamilk.com.vn', 'Manager/Admin'],
+        'staff' => ['maitt@vinamilk.com.vn', 'Staff'],
+        'user'  => ['an.nguyen@abclogistics.vn', 'External'],
+    ];
+
     public function __construct()
     {
         $this->model = new AuthModel();
@@ -24,12 +30,12 @@ class AuthController
             exit;
         }
 
-        // ── Quick Login availability (dev only) ─────────────────
-        $is_dev = in_array(
-            $_SERVER['SERVER_NAME'] ?? $_SERVER['HTTP_HOST'] ?? 'localhost',
-            ['localhost', '127.0.0.1', '::1'],
-            true
-        );
+        // One-click access is explicitly opt-in for a public demo deployment.
+        $local = !getenv('RENDER') && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+        $demoPassword = (string)getenv('DEMO_QUICK_LOGIN_PASSWORD');
+        if ($local && $demoPassword === '') $demoPassword = 'password';
+        $oneClick = $demoPassword !== '';
+        $accounts = self::DEMO_ACCOUNTS;
 
         // ── POST: process login ─────────────────────────────────
         $error    = '';
@@ -37,7 +43,7 @@ class AuthController
         $remember = false;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $result = $this->handleLoginPost();
+            $result = $this->handleLoginPost($demoPassword);
             $error    = $result['error'];
             $email    = $result['email'];
             $remember = $result['remember'];
@@ -55,7 +61,7 @@ class AuthController
      *
      * @return array ['error' => string, 'email' => string, 'remember' => bool]
      */
-    private function handleLoginPost(): array
+    private function handleLoginPost(string $demoPassword): array
     {
         $email    = trim($_POST['email']    ?? '');
         $password =       $_POST['password'] ?? '';
@@ -69,6 +75,15 @@ class AuthController
             ];
         }
 
+        $quick = $_POST['quick_login'] ?? null;
+        if ($quick !== null) {
+            if (!is_string($quick) || !isset(self::DEMO_ACCOUNTS[$quick]) || $demoPassword === '') {
+                return ['error' => __('Access denied.'), 'email' => '', 'remember' => false];
+            }
+            [$email, $expectedRole] = self::DEMO_ACCOUNTS[$quick];
+            $password = $demoPassword;
+        }
+
         if (!$email || !$password) {
             return [
                 'error'    => __('Please enter your email address and password.'),
@@ -79,7 +94,7 @@ class AuthController
 
         $row = $this->model->findByEmail($email);
 
-        if (!$row) {
+        if (!$row || (isset($expectedRole) && $row['RoleName'] !== $expectedRole)) {
             return [
                 'error'    => __('Invalid email or password. Please try again.'),
                 'email'    => $email,

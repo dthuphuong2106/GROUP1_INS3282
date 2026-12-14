@@ -6,7 +6,8 @@
  *   $error    string
  *   $email    string
  *   $remember bool
- *   $is_dev   bool
+ *   $oneClick bool
+ *   $accounts array
  *
  * This is a completely self-contained view (no layout_head/layout_foot).
  */
@@ -268,74 +269,30 @@
 
     </form>
 
-    <!-- ════════════════════════════════
-         QUICK LOGIN  (dev / localhost only)
-         ════════════════════════════════ -->
-    <?php if ($is_dev): ?>
     <div class="lp-quick">
       <div class="lp-quick-header">
         <div class="lp-quick-line"></div>
-        <div class="lp-quick-title"><?= te('Quick Login') ?></div>
+        <div class="lp-quick-title"><?= current_language() === 'vi' ? 'Đăng nhập nhanh' : 'Quick Login' ?></div>
         <div class="lp-quick-line"></div>
       </div>
-
       <div class="lp-dev-tag">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="10" height="10">
-          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-        </svg>
-        <?= te('Development Only') ?>
+        <?= $oneClick ? 'Demo' : (current_language() === 'vi' ? 'Chọn tài khoản rồi nhập mật khẩu' : 'Choose an account and enter its password') ?>
       </div>
-
-      <!--
-        These forms POST the real credentials to the normal handler.
-        No authentication is bypassed — password_verify() still runs.
-        Accounts from seed data (password = "password"):
-          Admin : khoavd@vinamilk.com.vn    (RoleName = Manager/Admin)
-          Staff : maitt@vinamilk.com.vn     (RoleName = Staff)
-          User  : an.nguyen@abclogistics.vn (RoleName = External)
-      -->
       <div class="lp-quick-grid">
-
-        <!-- Admin -->
-        <form method="POST" action="<?= BASE_URL ?>/login.php">
-          <?= csrf_field() ?>
-          <input type="hidden" name="email"    value="khoavd@vinamilk.com.vn">
-          <input type="hidden" name="password" value="password">
-          <button type="submit" class="lp-quick-card">
-            <div class="lp-quick-avatar lp-qa-admin">A</div>
-            <div class="lp-quick-role"><?= te('Admin') ?></div>
-            <div class="lp-quick-hint">khoavd@vinamilk</div>
-          </button>
-        </form>
-
-        <!-- Staff -->
-        <form method="POST" action="<?= BASE_URL ?>/login.php">
-          <?= csrf_field() ?>
-          <input type="hidden" name="email"    value="maitt@vinamilk.com.vn">
-          <input type="hidden" name="password" value="password">
-          <button type="submit" class="lp-quick-card">
-            <div class="lp-quick-avatar lp-qa-staff">S</div>
-            <div class="lp-quick-role"><?= te('Staff') ?></div>
-            <div class="lp-quick-hint">maitt@vinamilk</div>
-          </button>
-        </form>
-
-        <!-- User / External partner -->
-        <form method="POST" action="<?= BASE_URL ?>/login.php">
-          <?= csrf_field() ?>
-          <input type="hidden" name="email"    value="an.nguyen@abclogistics.vn">
-          <input type="hidden" name="password" value="password">
-          <button type="submit" class="lp-quick-card">
-            <div class="lp-quick-avatar lp-qa-user">U</div>
-            <div class="lp-quick-role"><?= te('User / Partner') ?></div>
-            <div class="lp-quick-hint">abclogistics.vn</div>
-          </button>
-        </form>
-
+        <?php foreach (['admin' => 'Admin', 'staff' => 'Staff', 'user' => 'User / Partner'] as $key => $label): ?>
+          <form method="post" action="<?= e(BASE_URL) ?>/login.php">
+            <?= csrf_field() ?>
+            <button type="<?= $oneClick ? 'submit' : 'button' ?>" class="lp-quick-card"
+                    name="quick_login" value="<?= e($key) ?>"
+                    data-email="<?= e($accounts[$key][0]) ?>">
+              <span class="lp-quick-avatar lp-qa-<?= e($key) ?>"><?= strtoupper($key[0]) ?></span>
+              <span class="lp-quick-role"><?= te($label) ?></span>
+              <span class="lp-quick-hint"><?= e(explode('@', $accounts[$key][0])[0]) ?></span>
+            </button>
+          </form>
+        <?php endforeach; ?>
       </div>
     </div>
-    <?php endif; /* $is_dev */ ?>
-
     <!-- Footer links -->
     <div class="lp-footer">
       <div class="lp-footer-copy">© <?= date('Y') ?> Vinamilk CLM System</div>
@@ -368,6 +325,16 @@
 </div><!-- /lp-wrap -->
 
 <script>
+document.querySelectorAll('.lp-quick-card[type="button"]').forEach(card => {
+  card.addEventListener('click', () => {
+    const email = document.getElementById('email');
+    const password = document.getElementById('password');
+    if (email.value !== card.dataset.email) password.value = '';
+    email.value = card.dataset.email;
+    password.focus();
+  });
+});
+
 /* Password toggle */
 (function () {
   const btn    = document.getElementById('togglePw');
