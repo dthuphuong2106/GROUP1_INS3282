@@ -8,30 +8,45 @@ final class StaffAttachment
     {
         $input = $_FILES['staff_files'] ?? null;
         if (!$input) return [];
-        $invalid = new AttachmentError(current_language() === 'vi'
-            ? 'Vui lòng chọn tối đa 3 tệp PDF, PNG, JPG hoặc DOCX hợp lệ, mỗi tệp tối đa 2 MB.'
-            : 'Select up to 3 valid PDF, PNG, JPG or DOCX files of at most 2 MB each.');
-        if ($user['role'] !== 'staff' || !is_array($input['error'] ?? null)) throw $invalid;
+        $vi = current_language() === 'vi';
+        if ($user['role'] !== 'staff' || !is_array($input['error'] ?? null)) {
+            throw new AttachmentError($vi ? 'Yêu cầu tải lên không hợp lệ.' : 'Invalid upload request.');
+        }
         $files = [];
         foreach ($input['error'] as $i => $error) {
             if ($error === UPLOAD_ERR_NO_FILE) continue;
+            if (count($files) >= 3) {
+                throw new AttachmentError($vi ? 'Chỉ chọn tối đa 3 tệp.' : 'Select up to 3 files.');
+            }
             $tmp = $input['tmp_name'][$i] ?? '';
-            $name = basename(str_replace('\\', '/', $input['name'][$i] ?? ''));
-            if ($error !== UPLOAD_ERR_OK || count($files) >= 3 || !is_uploaded_file($tmp)
-                || filesize($tmp) > 2097152 || !filesize($tmp) || strlen($name) > 180
-                || !preg_match('/^[^\p{C}]+$/uD', $name)) throw $invalid;
+            $name = trim(basename(str_replace(chr(92), '/', $input['name'][$i] ?? '')));
+            if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                || ($error === UPLOAD_ERR_OK && is_uploaded_file($tmp) && filesize($tmp) > 4194304)) {
+                throw new AttachmentError($vi ? "$name vượt giới hạn 4 MB." : "$name exceeds 4 MB.");
+            }
+            if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($tmp) || !filesize($tmp)) {
+                throw new AttachmentError($vi ? "Tệp $name trống hoặc tải chưa xong. Vui lòng chọn lại." : "$name is empty or incomplete. Please reselect it.");
+            }
+            if (mb_strlen($name, 'UTF-8') > 180 || !preg_match('/^[^\p{C}]+$/uD', $name)) {
+                throw new AttachmentError($vi ? 'Hãy đổi tên tệp, tối đa 180 ký tự và không có ký tự điều khiển.' : 'Use up to 180 characters without control characters.');
+            }
             $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
             $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
             $valid = match ($ext) {
                 'pdf' => $mime === 'application/pdf' && file_get_contents($tmp,false,null,0,5) === '%PDF-',
-                'jpg','jpeg','png' => $mime === ($ext === 'png' ? 'image/png' : 'image/jpeg') && @getimagesize($tmp),
-                'docx' => class_exists(ZipArchive::class) && ($zip = new ZipArchive())->open($tmp) === true
-                    && $zip->locateName('word/document.xml') !== false
+                'jpg','jpeg','png','webp' => $mime === 'image/'.($ext === 'jpg' ? 'jpeg' : $ext)
+                    && @getimagesize($tmp),
+                'docx','xlsx' => class_exists(ZipArchive::class) && ($zip = new ZipArchive())->open($tmp) === true
+                    && $zip->locateName($ext === 'docx' ? 'word/document.xml' : 'xl/workbook.xml') !== false
                     && $zip->locateName('[Content_Types].xml') !== false
-                    && $zip->locateName('word/vbaProject.bin') === false,
+                    && $zip->locateName('vbaProject.bin', ZipArchive::FL_NODIR | ZipArchive::FL_NOCASE) === false,
                 default => false,
             };
-            if (!$valid) throw $invalid;
+            if (!$valid) {
+                throw new AttachmentError($vi
+                    ? "Không đọc được $name. Hãy xuất lại dưới dạng PDF, PNG, JPG, WebP, DOCX hoặc XLSX không có macro."
+                    : "Cannot read $name. Export as PDF, PNG, JPG, WebP, DOCX or XLSX without macros.");
+            }
             $files[] = [$name, $tmp, (int)$user['account_id']];
         }
         if ($files && !db_table_exists('StaffAttachment')) {

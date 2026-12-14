@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/* \
     && a2enmod rewrite headers access_compat \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
-    && printf 'upload_max_filesize=10M\npost_max_size=12M\nsession.cookie_secure=1\n' > "$PHP_INI_DIR/conf.d/app.ini"
+    && printf 'upload_max_filesize=10M\npost_max_size=16M\nsession.cookie_secure=1\n' > "$PHP_INI_DIR/conf.d/app.ini"
 ENV SIGNATURE_FONT_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 WORKDIR /var/www/html
 COPY . .

@@ -4,10 +4,10 @@
   <label style="display:block">
     <strong><?= $fileVi ? 'Thêm tài liệu' : 'Add Document' ?></strong>
     <input type="file" class="form-control" style="height:auto;max-width:100%;margin:6px 0"
-           name="staff_files[]" multiple accept=".pdf,.png,.jpg,.jpeg,.docx">
+           name="staff_files[]" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx">
   </label>
   <small class="form-hint">
-    <?= $fileVi ? 'Không bắt buộc. Tối đa 3 tệp, 2 MB/tệp.' : 'Optional. Up to 3 files, 2 MB each.' ?> PDF, PNG, JPG, DOCX.
+    <?= $fileVi ? 'Không bắt buộc. Tối đa 3 tệp, 4 MB/tệp.' : 'Optional. Up to 3 files, 4 MB each.' ?> PDF, PNG, JPG, WebP, DOCX, XLSX.
     <?php if (!empty($proposalFiles)): ?>
       <?= $fileVi ? 'Admin và đối tác được xem. Tệp sẽ chuyển sang hợp đồng khi duyệt. Khi gửi lại, hãy chọn lại tất cả tệp cần gửi.' : 'Shared with Admin and the partner. Files transfer to the approved contract. Reselect all required files when resubmitting.' ?>
     <?php else: ?>

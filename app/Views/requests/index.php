@@ -58,11 +58,6 @@ include __DIR__ . '/../../../includes/layout_head.php';
   <span><?= isset($errors[0]) ? e($errors[0]) : te('Please correct the errors below.') ?></span>
 </div>
 <?php endif; ?>
-<div class="alert alert-info" style="margin-bottom:16px;">
-  <?= icon_svg('info') ?>
-  <span><strong><?= te('Workflow') ?>:</strong> <?= __('Submit proposal → Partner and Vinamilk Admin review it <em>in parallel</em> → when both approve, the Official Contract is created automatically and digital signing starts. If either requests changes, you will be asked to edit and resubmit.') ?></span>
-</div>
-
 <div class="card" style="margin-bottom:24px;">
   <div class="card-header">
     <span class="card-title"><?= icon_svg('file-plus') ?> <?= $edit_proposal ? te('Edit & Resubmit Proposal') : te('New Contract Proposal') ?></span>
