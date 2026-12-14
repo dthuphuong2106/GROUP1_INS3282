@@ -50,8 +50,26 @@ class RequestController
         // ----------------------------------------------------------------
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!verify_csrf()) {
-                $errors[] = __('Security token mismatch. Please refresh and try again.');
                 $show_form = $show_form || $user['role'] === 'staff';
+                // Only restore text for the original login. Never perform an action on failed CSRF.
+                $context = $_POST['draft_context'] ?? null;
+                $action = $_POST['post_action'] ?? null;
+                if ($user['role'] === 'staff' && is_string($context)
+                    && hash_equals(hash_hmac('sha256', 'proposal-draft', csrf_token()), $context)
+                    && (($action === 'create_proposal' && !$edit_proposal)
+                        || ($action === 'resubmit_proposal' && $edit_proposal
+                            && (int)($_POST['proposal_id'] ?? 0) === (int)$edit_proposal['ProposalID']
+                            && (int)($_POST['request_version'] ?? 0) === (int)$edit_proposal['RequestVersion']))) {
+                    foreach (['ProposalTitle','ContractTypeID','DepartmentID','CounterpartyID',
+                              'Summary','EstimatedValue','Currency','ProposedStartDate','ProposedEndDate'] as $key) {
+                        if (is_string($_POST[$key] ?? null)) $old[$key] = $_POST[$key];
+                    }
+                    $errors[] = current_language() === 'vi'
+                        ? 'Chưa gửi lại. Hãy kiểm tra danh sách yêu cầu trước khi gửi và chọn lại tệp nếu cần.'
+                        : 'Not resubmitted. Check the request list before submitting again and reselect any files.';
+                } else {
+                    $errors[] = __('Security token mismatch. Please refresh and try again.');
+                }
             } elseif (!$proposals_enabled) {
                 redirect_with_flash(BASE_URL . '/pages/requests.php', 'danger',
                     __('The Contract Proposals feature requires a database migration. Please ask your admin to run vinamilk_clm_migration_001.sql in phpMyAdmin.'));

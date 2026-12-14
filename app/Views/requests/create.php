@@ -231,16 +231,4 @@ include __DIR__ . '/../../../includes/layout_head.php';
 </form>
 </div>
 
-<script>
-// Wire draft / submit buttons to hidden field + form submit
-document.getElementById('saveDraftBtn').addEventListener('click', function() {
-  document.getElementById('action_type').value = 'draft';
-  document.getElementById('contractRequestForm').submit();
-});
-document.getElementById('submitBtn').addEventListener('click', function() {
-  document.getElementById('action_type').value = 'submit';
-  document.getElementById('contractRequestForm').submit();
-});
-</script>
-
 <?php include __DIR__ . '/../../../includes/layout_foot.php'; ?>

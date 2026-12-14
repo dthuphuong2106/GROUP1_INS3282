@@ -421,6 +421,7 @@ document.addEventListener('input', (e) => {
         form.querySelector('.is-invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
+      if (!validStaffFiles(form)) return;
       setLoading(true);
       document.getElementById('action_type').value = 'submit';
       form.submit();
@@ -431,6 +432,7 @@ document.addEventListener('input', (e) => {
     saveDraftBtn.addEventListener('click', (e) => {
       e.preventDefault();
       if (!validateForm(true)) return;
+      if (!validStaffFiles(form)) return;
       setLoading(true);
       document.getElementById('action_type').value = 'draft';
       form.submit();
@@ -587,27 +589,46 @@ function escHtml(str) {
   return d.innerHTML;
 }
 
+function validStaffFiles(form) {
+  const input = form.querySelector('input[name="staff_files[]"]');
+  if (!input) return true;
+  if (input.files.length <= 3 && Array.from(input.files).every(file => file.size <= 4194304)) return true;
+  input.focus();
+  alert(document.documentElement.lang.startsWith('vi')
+    ? 'Vui lòng chọn tối đa 3 tệp, mỗi tệp không quá 4 MB.'
+    : 'Select up to 3 files, at most 4 MB each.');
+  return false;
+}
+
 // Lock only after validation and confirmation. Back/forward may restore disabled controls.
 document.addEventListener('submit', function (event) {
   const form = event.target;
-  if (event.defaultPrevented || !form.querySelector('input[name="sign_nonce"]')) return;
-  if (form.dataset.signing) {
+  if (event.defaultPrevented || form.method !== 'post' ||
+      !form.querySelector('input[name="sign_nonce"], input[name="csrf_token"]')) return;
+  if (form.dataset.postPending || !validStaffFiles(form)) {
     event.preventDefault();
     return;
   }
-  form.dataset.signing = '1';
-  form.setAttribute('aria-busy', 'true');
-  form.querySelectorAll('button[type="submit"]:enabled').forEach(button => {
-    button.dataset.signLock = '1';
-    button.disabled = true;
-  });
+  form.dataset.postPending = '1';
+  // Preserve named submit buttons in the POST. A later handler can still cancel.
+  setTimeout(() => {
+    if (event.defaultPrevented) {
+      delete form.dataset.postPending;
+      return;
+    }
+    form.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('button[type="submit"]:enabled').forEach(button => {
+      button.dataset.postLock = '1';
+      button.disabled = true;
+    });
+  }, 0);
 });
 window.addEventListener('pageshow', function () {
-  document.querySelectorAll('form[data-signing]').forEach(form => {
-    delete form.dataset.signing;
+  document.querySelectorAll('form[data-post-pending]').forEach(form => {
+    delete form.dataset.postPending;
     form.removeAttribute('aria-busy');
-    form.querySelectorAll('[data-sign-lock]').forEach(button => {
-      delete button.dataset.signLock;
+    form.querySelectorAll('[data-post-lock]').forEach(button => {
+      delete button.dataset.postLock;
       button.disabled = false;
     });
   });

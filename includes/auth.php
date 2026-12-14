@@ -74,7 +74,8 @@ function current_user(): array {
 function login_user(array $row): void {
     session_start_safe();
     session_regenerate_id(true);
-    unset($_SESSION['sign_forms'], $_SESSION['last_signing_post']);
+    unset($_SESSION[CSRF_TOKEN_NAME], $_SESSION['csrf_forms'], $_SESSION['csrf_used'],
+          $_SESSION['sign_forms'], $_SESSION['last_signing_post']);
 
     $role_name = $row['RoleName'] ?? '';
 
@@ -131,21 +132,57 @@ function csrf_token(): string {
     return $_SESSION[CSRF_TOKEN_NAME];
 }
 
+// Each HTML form gets an independent one-use token. The API token stays
+// stable for this session, even after another tab submits a form.
 function csrf_field(): string {
-    return '<input type="hidden" name="' . CSRF_TOKEN_NAME . '" value="' . htmlspecialchars(csrf_token()) . '">';
+    session_start_safe();
+    $token = bin2hex(random_bytes(32));
+    $_SESSION['csrf_forms'][$token] = $_SESSION['account_id'] ?? 0;
+    if (count($_SESSION['csrf_forms']) > 1024) {
+        $_SESSION['csrf_forms'] = array_slice($_SESSION['csrf_forms'], -768, null, true);
+    }
+    return '<input type="hidden" name="' . CSRF_TOKEN_NAME . '" value="' . $token . '">';
 }
 
 function verify_csrf(): bool {
     $token = $_POST[CSRF_TOKEN_NAME] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-    $valid = isset($_SESSION[CSRF_TOKEN_NAME]) && is_string($token) && hash_equals($_SESSION[CSRF_TOKEN_NAME], $token);
-    if ($valid) {
-        unset($_SESSION[CSRF_TOKEN_NAME]);
+    if (!is_string($token) || $token === '') return false;
+
+    $actor = $_SESSION['account_id'] ?? 0;
+    if (isset($_SESSION['csrf_forms'][$token]) && $_SESSION['csrf_forms'][$token] === $actor) {
+        unset($_SESSION['csrf_forms'][$token]);
+        // Remember only digests, never credentials, form values or uploaded bytes.
+        $digest = csrf_submission_digest($actor);
+        $_SESSION['csrf_used'][$token] = [$digest, time()];
+        $_SESSION['csrf_used'] = array_slice($_SESSION['csrf_used'], -32, null, true);
+        return true;
     }
-    return $valid;
+    if (isset($_SESSION['csrf_used'][$token])) {
+        [$digest, $when] = $_SESSION['csrf_used'][$token];
+        $url = $_SERVER['REQUEST_URI'] ?? '';
+        // A duplicate POST may arrive after a successful commit. Read the
+        // current page without running the action or asserting success.
+        if (time() - $when < 90 && hash_equals($digest, csrf_submission_digest($actor))
+            && preg_match('~^/[a-zA-Z0-9_./-]+[.]php(?:[?][^[:cntrl:]]*)?$~D', $url)
+            && !str_starts_with($url, '//')) {
+            header('Location: ' . $url, true, 303);
+            exit;
+        }
+        return false;
+    }
+    // AJAX clients send the session token, including in multipart bodies.
+    return isset($_SESSION[CSRF_TOKEN_NAME]) && hash_equals($_SESSION[CSRF_TOKEN_NAME], $token);
 }
 
+function csrf_submission_digest(int $actor): string {
+    $files = [];
+    foreach ($_FILES as $key => $file) {
+        $files[$key] = [$file['name'] ?? null, $file['size'] ?? null, $file['error'] ?? null];
+    }
+    return hash('sha256', serialize([$actor, $_SERVER['REQUEST_URI'] ?? '', $_POST, $files]));
+}
 
-// Signing pages may remain open while another tab consumes the general CSRF token.
+// Signing forms additionally bind the action, destination and target record.
 function signing_field(string $action, string $back, int $target = 0): string {
     session_start_safe();
     $nonce = bin2hex(random_bytes(32));
@@ -183,11 +220,13 @@ function verify_signing_post(string $back): bool {
         return verify_csrf();
     }
     $fingerprint = hash('sha256', serialize([$_SESSION['account_id'] ?? null, $back, $_POST, $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '']));
-    if (verify_csrf()) {
+    [$previous, $when] = $_SESSION['last_signing_post'] ?? ['', 0];
+    if (verify_csrf() && !hash_equals($previous, $fingerprint)) {
+        // Legacy signing forms used the session token as a single-use value.
+        unset($_SESSION[CSRF_TOKEN_NAME]);
         $_SESSION['last_signing_post'] = [$fingerprint, time()];
         return true;
     }
-    [$previous, $when] = $_SESSION['last_signing_post'] ?? ['', 0];
     if (time() - $when < 90 && hash_equals($previous, $fingerprint)) {
         header('Location: ' . $back, true, 303);
         exit;

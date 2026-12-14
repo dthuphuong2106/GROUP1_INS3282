@@ -71,8 +71,9 @@ include __DIR__ . '/../../../includes/layout_head.php';
     <?= e($edit_proposal['RevisionNote']) ?></span>
   </div>
   <?php endif; ?>
-  <form method="POST" enctype="multipart/form-data" action="<?= BASE_URL ?>/pages/requests.php?tab=proposals" novalidate>
+  <form method="POST" enctype="multipart/form-data" action="<?= BASE_URL ?>/pages/requests.php?tab=proposals<?= $edit_proposal ? '&amp;edit=' . (int)$edit_proposal['ProposalID'] : '' ?>" novalidate>
     <?= csrf_field() ?>
+    <input type="hidden" name="draft_context" value="<?= hash_hmac('sha256', 'proposal-draft', csrf_token()) ?>">
     <input type="hidden" name="post_action" value="<?= $edit_proposal ? 'resubmit_proposal' : 'create_proposal' ?>">
     <?php if ($edit_proposal): ?>
     <input type="hidden" name="proposal_id" value="<?= (int)$edit_proposal['ProposalID'] ?>">
