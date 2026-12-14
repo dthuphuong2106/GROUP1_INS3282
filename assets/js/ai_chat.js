@@ -476,6 +476,7 @@
 
     const form = new FormData();
     form.append('contract_id', CONTRACT_ID);
+    form.append('language', window.VNM_I18N?.lang === 'vi' ? 'vi' : 'en');
     form.append('action', action);
     if (forceRefresh) form.append('force_refresh', '1');
 
@@ -786,7 +787,10 @@
     if (questions.length) {
       questions.forEach(item => {
         const title = item.topic || item.item || '';
-        const cat   = item.category ? `<span class="ai-review-badge low" style="background:var(--color-accent-soft);color:var(--color-brand-blue);border-color:var(--color-border);">${escHtml(item.category)}</span>` : '';
+        const category = window.VNM_I18N?.lang === 'vi'
+          ? ({legal: 'Pháp lý', commercial: 'Thương mại', operational: 'Vận hành'}[item.category] || '')
+          : item.category;
+        const cat   = category ? `<span class="ai-review-badge low" style="background:var(--color-accent-soft);color:var(--color-brand-blue);border-color:var(--color-border);">${escHtml(category)}</span>` : '';
         html += `<div class="ai-review-item">
           <div class="ai-review-item-title">${escHtml(title)}${cat}</div>
           ${item.question ? `<div class="ai-review-item-question">${escHtml(item.question)}</div>` : ''}
