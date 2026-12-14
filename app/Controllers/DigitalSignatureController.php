@@ -403,6 +403,10 @@ class DigitalSignatureController
                         isset($_POST['consent']) && $_POST['consent'] === '1',
                         trim($_POST['note'] ?? '') ?: null
                     );
+                    if (!empty($result['alreadySigned'])) {
+                        header('Location: ' . $back, true, 303);
+                        exit;
+                    }
                     if (!empty($result['signed'])) {
                         redirect_with_flash(
                             BASE_URL . '/pages/signing_request_detail.php?id=' . $requestId,

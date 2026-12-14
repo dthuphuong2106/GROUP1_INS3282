@@ -74,6 +74,7 @@ function current_user(): array {
 function login_user(array $row): void {
     session_start_safe();
     session_regenerate_id(true);
+    unset($_SESSION['sign_forms'], $_SESSION['last_signing_post']);
 
     $role_name = $row['RoleName'] ?? '';
 
@@ -144,11 +145,39 @@ function verify_csrf(): bool {
 }
 
 
+// Signing pages may remain open while another tab consumes the general CSRF token.
+function signing_field(string $action, string $back, int $target = 0): string {
+    session_start_safe();
+    $nonce = bin2hex(random_bytes(32));
+    $forms = array_slice($_SESSION['sign_forms'] ?? [], -63, null, true);
+    $forms[$nonce] = [$_SESSION['account_id'], $action, $back, $target, time()];
+    $_SESSION['sign_forms'] = $forms;
+    return '<input type="hidden" name="sign_nonce" value="' . $nonce . '">';
+}
+
 // A second identical submission can arrive after the first consumed its token.
 // Redirect only to a read-only GET. Never execute the action again or report
 // success on the basis of this receipt. Other invalid tokens still fail.
 function verify_signing_post(string $back): bool {
     $action = $_POST['post_action'] ?? '';
+    if (array_key_exists('sign_nonce', $_POST)) {
+        $key = $_POST['sign_nonce'];
+        if (!is_string($key) || !isset($_SESSION['sign_forms'][$key])) return false;
+        $form = $_SESSION['sign_forms'][$key];
+        [$actor, $expected, $url, $target, $issued] = $form;
+        $field = $action === 'request_confirm' ? 'request_id' : 'signature_id';
+        if ($actor !== ($_SESSION['account_id'] ?? null) || $action !== $expected
+            || $back !== $url || time() - $issued > 1800
+            || ($_POST[$field] ?? '0') !== (string)$target) return false;
+        $digest = hash('sha256', serialize($_POST));
+        if (isset($form[5])) {
+            if (!hash_equals($form[5], $digest)) return false;
+            header('Location: ' . $back, true, 303);
+            exit;
+        }
+        $_SESSION['sign_forms'][$key][5] = $digest;
+        return true;
+    }
     if (!is_string($action) || (!str_starts_with($action, 'signature_')
         && !in_array($action, ['initiate_signature', 'request_confirm'], true))) {
         return verify_csrf();

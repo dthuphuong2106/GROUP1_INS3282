@@ -684,6 +684,13 @@ class SignatureService
             if (!SignatureModel::externalAccountMatchesCounterparty($accountId, (int)$sig['CounterpartyID'])) {
                 throw new SignatureException('You are not authorized to sign this contract.');
             }
+            if ($sig['WorkflowStatus'] === 'Signed' && (int)$sig['ExternalAccountID'] === $accountId) {
+                if (!self::existingSigningResult($sig)['signed']) {
+                    throw new SignatureException('Signature verification failed.');
+                }
+                $db->commit();
+                return $sig;
+            }
             if ($sig['ContractStatus'] === 'Signed') {
                 throw new SignatureException('This contract has already been signed.');
             }
@@ -765,6 +772,13 @@ class SignatureService
 
             $accountId = (int)$user['account_id'];
 
+            if ($sig['WorkflowStatus'] === 'Signed' && (int)$sig['AdminAccountID'] === $accountId) {
+                if (!self::existingSigningResult($sig)['signed']) {
+                    throw new SignatureException('Signature verification failed.');
+                }
+                $db->commit();
+                return $sig;
+            }
             if ($sig['ContractStatus'] === 'Signed' || $sig['WorkflowStatus'] === 'Signed') {
                 throw new SignatureException('This contract has already been signed.');
             }

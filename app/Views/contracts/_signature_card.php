@@ -89,7 +89,7 @@ if ($sig && !$isSigned) {
       </span>
       <?php if ($show_initiate_signature && empty($authorizations)): ?>
       <form method="POST" style="display:inline;">
-        <?= csrf_field() ?>
+        <?= signing_field('initiate_signature', BASE_URL . '/pages/contract_detail.php?id=' . (int)$contract['ContractID']) ?>
         <input type="hidden" name="post_action" value="initiate_signature">
         <button type="submit" class="btn btn-primary btn-sm"
                 data-confirm="<?= te('Send this finalized contract for signature? The content will be locked and both parties must confirm the same version.') ?>">
@@ -231,7 +231,7 @@ if ($sig && !$isSigned) {
 
         <?php if (!empty($show_start_auto)): ?>
         <form method="POST" style="display:inline;">
-          <?= csrf_field() ?>
+          <?= signing_field('signature_start_auto', BASE_URL . '/pages/contract_detail.php?id=' . (int)$contract['ContractID']) ?>
           <input type="hidden" name="post_action" value="signature_start_auto">
           <button type="submit" class="btn btn-primary"
                   data-confirm="<?= te('Start automatic signing? The system signs only if both parties have valid authorizations for this exact version.') ?>">
@@ -249,7 +249,7 @@ if ($sig && !$isSigned) {
 
         <?php if ($show_finalize_retry): ?>
         <form method="POST" style="display:inline;">
-          <?= csrf_field() ?>
+          <?= signing_field('signature_finalize', BASE_URL . '/pages/contract_detail.php?id=' . (int)$contract['ContractID'], (int)$sig['SignatureID']) ?>
           <input type="hidden" name="post_action" value="signature_finalize">
           <input type="hidden" name="signature_id" value="<?= (int)$sig['SignatureID'] ?>">
           <button type="submit" class="btn btn-primary"
@@ -396,7 +396,7 @@ if ($sig && !$isSigned) {
       </p>
     </div>
     <form method="POST" id="sigAuthForm">
-      <?= csrf_field() ?>
+      <?= signing_field('signature_authorize', BASE_URL . '/pages/contract_detail.php?id=' . (int)$contract['ContractID']) ?>
       <input type="hidden" name="post_action" value="signature_authorize">
       <label style="display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer;margin-bottom:14px;">
         <input type="checkbox" name="consent" value="1" id="sigAuthConsent" style="margin-top:3px;">
@@ -426,7 +426,7 @@ if ($sig && !$isSigned) {
       <p id="sigConfirmSub" class="modal-sub"></p>
     </div>
     <form method="POST" id="sigConfirmForm">
-      <?= csrf_field() ?>
+      <?= signing_field($show_confirm_admin ? 'signature_confirm_admin' : 'signature_confirm_external', BASE_URL . '/pages/contract_detail.php?id=' . (int)$contract['ContractID'], (int)$sig['SignatureID']) ?>
       <input type="hidden" name="post_action" id="sigConfirmAction" value="">
       <input type="hidden" name="signature_id" value="<?= (int)($sig['SignatureID'] ?? 0) ?>">
       <label style="display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer;margin-bottom:14px;">

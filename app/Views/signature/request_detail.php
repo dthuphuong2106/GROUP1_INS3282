@@ -232,7 +232,7 @@ include __DIR__ . '/../../../includes/layout_head.php';
 
         <?php if ($isSigner && in_array($status, ['Pending', 'AwaitingConfirmation'], true)): ?>
         <form method="POST" onsubmit="return confirm(<?= e(json_encode(__('Confirm that you reviewed the exact document version (v:version) of :code and want to run the DEMO signature?', ['version' => (int)$request['VersionNumber'], 'code' => $request['ContractCode']]), JSON_UNESCAPED_UNICODE)) ?>);">
-          <?= csrf_field() ?>
+          <?= signing_field('request_confirm', BASE_URL . '/pages/signing_request_detail.php?id=' . (int)$request['RequestID'], (int)$request['RequestID']) ?>
           <input type="hidden" name="post_action" value="request_confirm">
           <input type="hidden" name="request_id" value="<?= (int)$request['RequestID'] ?>">
           <label style="display:flex; gap:9px; align-items:flex-start; font-size:13.5px; margin-bottom:10px;">

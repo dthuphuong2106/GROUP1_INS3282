@@ -377,6 +377,18 @@ class DigitalSignatureSimulationService
             if ((int)$request['SignerAccountID'] !== (int)($user['account_id'] ?? 0)) {
                 throw new DigitalSignatureException('Only the designated signer can confirm this request.');
             }
+            // A second open tab may submit a different valid token for the same request.
+            if ($request['Status'] === 'Signed') {
+                $record = DigitalSignatureModel::getRecordByRequest($requestId);
+                if (!$record) throw new DigitalSignatureException('Signing record not found.');
+                $check = self::verifyRecord((int)$record['RecordID'], $user, true);
+                $db->commit();
+                if ($check['status'] !== self::VERIFY_OK) {
+                    throw new DigitalSignatureException($check['details']);
+                }
+                return ['signed' => true, 'status' => 'Signed', 'recordId' => $record['RecordID'],
+                        'verification' => $check['status'], 'alreadySigned' => true];
+            }
             if (!in_array($request['Status'], ['Pending', 'AwaitingConfirmation'], true)) {
                 throw new DigitalSignatureException(
                     'This request is not awaiting your confirmation (status: ' . $request['Status'] . ').'

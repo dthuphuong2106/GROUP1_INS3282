@@ -71,11 +71,15 @@ class SignatureController
 
                 case 'signature_confirm_external':
                     $sigId = (int)($_POST['signature_id'] ?? 0);
-                    SignatureService::confirmExternal(
+                    $result = SignatureService::confirmExternal(
                         $sigId, $user,
                         isset($_POST['consent']) && $_POST['consent'] === '1',
                         trim($_POST['note'] ?? '') ?: null
                     );
+                    if (($result['WorkflowStatus'] ?? '') === 'Signed') {
+                        header('Location: ' . $back, true, 303);
+                        exit;
+                    }
                     redirect_with_flash($back, 'success',
                         __('Your confirmation has been recorded. The contract is now awaiting Vinamilk confirmation.'));
                     break;

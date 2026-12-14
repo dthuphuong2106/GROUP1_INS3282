@@ -586,3 +586,29 @@ function escHtml(str) {
   d.textContent = str;
   return d.innerHTML;
 }
+
+// Lock only after validation and confirmation. Back/forward may restore disabled controls.
+document.addEventListener('submit', function (event) {
+  const form = event.target;
+  if (event.defaultPrevented || !form.querySelector('input[name="sign_nonce"]')) return;
+  if (form.dataset.signing) {
+    event.preventDefault();
+    return;
+  }
+  form.dataset.signing = '1';
+  form.setAttribute('aria-busy', 'true');
+  form.querySelectorAll('button[type="submit"]:enabled').forEach(button => {
+    button.dataset.signLock = '1';
+    button.disabled = true;
+  });
+});
+window.addEventListener('pageshow', function () {
+  document.querySelectorAll('form[data-signing]').forEach(form => {
+    delete form.dataset.signing;
+    form.removeAttribute('aria-busy');
+    form.querySelectorAll('[data-sign-lock]').forEach(button => {
+      delete button.dataset.signLock;
+      button.disabled = false;
+    });
+  });
+});
