@@ -32,8 +32,8 @@ FROM (
  UNION ALL SELECT 'DEMO-2027-012','Phân phối sữa học đường tại Cần Thơ',2,3,'VNM-EXT-003',
  'Giao sữa cho 35 trường theo lịch học. Báo cáo tồn kho theo tuần và thu hồi sản phẩm lỗi theo mã lô.',6750000000,'2027-08-01','2028-05-31','2028-04-01'
 ) d
-JOIN vinamilk_clm.Counterparty cp ON cp.CounterpartyCode=d.partner AND cp.ApprovalStatus='Active'
+JOIN vinamilk_clm.Counterparty cp ON cp.CounterpartyCode = CONVERT(d.partner USING utf8mb4) COLLATE utf8mb4_unicode_ci AND cp.ApprovalStatus='Active'
 JOIN vinamilk_clm.Staff s ON s.StaffID='VNM-104'
 JOIN vinamilk_clm.ContractType ct ON ct.ContractTypeID=d.kind AND ct.IsActive=1
 JOIN vinamilk_clm.Department dep ON dep.DepartmentID=d.dept
-WHERE NOT EXISTS (SELECT 1 FROM vinamilk_clm.Contract c WHERE c.ContractCode=d.code);
+WHERE NOT EXISTS (SELECT 1 FROM vinamilk_clm.Contract c WHERE c.ContractCode = CONVERT(d.code USING utf8mb4) COLLATE utf8mb4_unicode_ci);
